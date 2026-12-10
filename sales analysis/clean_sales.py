@@ -1,21 +1,38 @@
 import csv
+import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 
-SOURCE = Path(__file__).resolve().parent / "messy_sales.csv"
-OUTPUT = Path(__file__).resolve().parent.parent / "CleanData" / "clean_sales.csv"
+SCRIPT_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = SCRIPT_DIR / "config.json"
 
-PRODUCTS = {
-    "laptop stand": ("Laptop Stand", "Accessories"),
-    "wireless mouse": ("Wireless Mouse", "Accessories"),
-    "usb-c dock": ("USB-C Dock", "Hardware"),
-    "webcam": ("Webcam", "Hardware"),
-    "headset": ("Headset", "Accessories"),
+
+def load_config() -> dict[str, object]:
+    with CONFIG_PATH.open("r", encoding="utf-8") as config_file:
+        config = json.load(config_file)
+    if not isinstance(config, dict):
+        raise ValueError("The configuration file must contain a JSON object.")
+    return config
+
+
+CONFIG = load_config()
+SOURCE = (SCRIPT_DIR / str(CONFIG["input"])).resolve()
+OUTPUT = (SCRIPT_DIR / str(CONFIG["output"])).resolve()
+DATE_FORMATS = tuple(str(value) for value in CONFIG["date_formats"])
+DATE_OUTPUT_FORMAT = str(CONFIG["date_output_format"])
+QUANTITY_WORDS = {
+    str(key): int(value) for key, value in CONFIG["quantity_words"].items()
 }
-QUANTITY_WORDS = {"three": 3}
-DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y")
+CURRENCY_SYMBOLS = tuple(str(value) for value in CONFIG["currency_symbols"])
+PRODUCTS = {
+    str(key): (str(value["name"]), str(value["category"]))
+    for key, value in CONFIG["products"].items()
+}
+REQUIRED_COLUMNS = tuple(str(value) for value in CONFIG["required_columns"])
+INPUT_ENCODING = str(CONFIG["input_encoding"])
+OUTPUT_ENCODING = str(CONFIG["output_encoding"])
 
 
 def clean_date(value: str) -> str:
@@ -24,7 +41,7 @@ def clean_date(value: str) -> str:
         return ""
     for date_format in DATE_FORMATS:
         try:
-            return datetime.strptime(value, date_format).strftime("%Y-%m-%d")
+            return datetime.strptime(value, date_format).strftime(DATE_OUTPUT_FORMAT)
         except ValueError:
             pass
     raise ValueError(f"Unrecognized date: {value!r}")
@@ -46,7 +63,9 @@ def clean_quantity(value: str) -> str:
 
 
 def clean_price(value: str) -> str:
-    value = value.strip().replace("£", "").replace(",", "")
+    value = value.strip()
+    for symbol in CURRENCY_SYMBOLS:
+        value = value.replace(symbol, "")
     if not value:
         return ""
     try:
@@ -75,11 +94,18 @@ def clean_row(row: dict[str, str]) -> dict[str, str]:
 
 def main() -> None:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    with SOURCE.open("r", newline="", encoding="utf-8-sig") as source_file:
+    with SOURCE.open("r", newline="", encoding=INPUT_ENCODING) as source_file:
         reader = csv.DictReader(source_file)
         if reader.fieldnames is None:
             raise ValueError(f"CSV has no header: {SOURCE}")
         fieldnames = reader.fieldnames
+        missing_columns = [
+            column for column in REQUIRED_COLUMNS if column not in fieldnames
+        ]
+        if missing_columns:
+            raise ValueError(
+                f"CSV is missing required columns: {', '.join(missing_columns)}"
+            )
         seen_rows: set[tuple[str, ...]] = set()
         cleaned_rows = []
         for row in reader:
@@ -89,7 +115,7 @@ def main() -> None:
                 seen_rows.add(row_key)
                 cleaned_rows.append(cleaned)
 
-    with OUTPUT.open("w", newline="", encoding="utf-8") as output_file:
+    with OUTPUT.open("w", newline="", encoding=OUTPUT_ENCODING) as output_file:
         writer = csv.DictWriter(output_file, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(cleaned_rows)

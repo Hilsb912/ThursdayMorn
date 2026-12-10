@@ -1,0 +1,50 @@
+{
+  "input": "messy_sales.csv",
+  "output": "../CleanData/clean_sales.csv",
+  "input_encoding": "utf-8-sig",
+  "output_encoding": "utf-8",
+  "date_formats": [
+    "%Y-%m-%d",
+    "%d/%m/%Y",
+    "%d-%m-%Y"
+  ],
+  "date_output_format": "%Y-%m-%d",
+  "quantity_words": {
+    "three": 3
+  },
+  "currency_symbols": [
+    "£",
+    ","
+  ],
+  "products": {
+    "laptop stand": {
+      "name": "Laptop Stand",
+      "category": "Accessories"
+    },
+    "wireless mouse": {
+      "name": "Wireless Mouse",
+      "category": "Accessories"
+    },
+    "usb-c dock": {
+      "name": "USB-C Dock",
+      "category": "Hardware"
+    },
+    "webcam": {
+      "name": "Webcam",
+      "category": "Hardware"
+    },
+    "headset": {
+      "name": "Headset",
+      "category": "Accessories"
+    }
+  },
+  "required_columns": [
+    "Date",
+    "Region",
+    "Salesperson",
+    "Product",
+    "Category",
+    "Quantity",
+    "Unit_Price"
+  ]
+}
