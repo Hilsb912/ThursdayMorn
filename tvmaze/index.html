@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111318">
+  <title>Framefinder — Find your next watch</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      background: #111318;
+      color: #f5f5f1;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --accent: #f5c518;
+      --muted: #a4a7ad;
+      --panel: #1b1e24;
+      --line: #30343c;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button, input { font: inherit; }
+    a { color: inherit; }
+
+    .topbar {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      border-bottom: 1px solid #252830;
+      background: #17191f;
+    }
+    .topbar-inner {
+      width: min(1120px, calc(100% - 40px));
+      margin: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 35px;
+      height: 29px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #151515;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: -1px;
+    }
+    .brand-name { font-size: 17px; font-weight: 750; letter-spacing: -.3px; }
+    .brand-name span { color: var(--accent); }
+    .topbar-note { margin-left: auto; color: var(--muted); font-size: 13px; }
+
+    main { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    .hero {
+      padding: 82px 0 42px;
+      background: radial-gradient(ellipse at 75% 15%, #39301a 0, transparent 43%);
+    }
+    .eyebrow {
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+    h1 { max-width: 650px; margin: 15px 0 14px; font-size: clamp(42px, 7vw, 68px); line-height: 1.02; letter-spacing: -3px; }
+    h1 span { color: var(--accent); }
+    .intro { margin: 0; color: #b8bac0; font-size: 16px; line-height: 1.6; }
+    .search-form {
+      display: flex;
+      max-width: 740px;
+      gap: 10px;
+      margin-top: 30px;
+      padding: 7px;
+      border: 1px solid #3a3d45;
+      border-radius: 9px;
+      background: #20232a;
+      box-shadow: 0 12px 35px #0003;
+    }
+    .search-form:focus-within { border-color: #b89516; }
+    .search-icon { align-self: center; padding-left: 12px; color: #aeb1b8; font-size: 20px; }
+    .search-form input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: #fff;
+      font-size: 15px;
+    }
+    .search-form input::placeholder { color: #858991; }
+    .search-form button {
+      min-height: 46px;
+      padding: 0 24px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #171717;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .search-form button:hover { background: #ffda3e; }
+    .search-form button:disabled { cursor: wait; opacity: .7; }
+    .status { min-height: 22px; margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+    .status.error { color: #ff8e88; }
+
+    .content-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 36px;
+      padding: 34px 0 70px;
+      border-top: 1px solid #292c33;
+    }
+    .section-heading { display: flex; align-items: baseline; gap: 10px; margin-bottom: 18px; }
+    h2 { margin: 0; font-size: 21px; letter-spacing: -.4px; }
+    .result-count { color: var(--muted); font-size: 13px; }
+    .result-grid { display: grid; gap: 14px; }
+    .empty-state {
+      padding: 28px;
+      border: 1px dashed #393d45;
+      border-radius: 9px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.6;
+    }
+    .result-card {
+      display: grid;
+      grid-template-columns: 105px minmax(0, 1fr);
+      gap: 18px;
+      padding: 12px;
+      border: 1px solid #292d35;
+      border-radius: 9px;
+      background: var(--panel);
+      transition: border-color .15s, transform .15s;
+    }
+    .result-card:hover { transform: translateY(-2px); border-color: #55504a; }
+    .poster {
+      position: relative;
+      width: 105px;
+      aspect-ratio: 2 / 3;
+      overflow: hidden;
+      border-radius: 5px;
+      background: linear-gradient(145deg, #343740, #202229);
+    }
+    .poster img { width: 100%; height: 100%; object-fit: cover; }
+    .poster-fallback { display: grid; width: 100%; height: 100%; place-items: center; color: #777b83; font-size: 12px; }
+    .result-info { align-self: center; min-width: 0; padding: 5px 5px 5px 0; }
+    .result-info h3 { margin: 0 0 8px; font-size: 19px; line-height: 1.3; }
+    .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #b7bac1; font-size: 12px; }
+    .type-pill { padding: 3px 7px; border: 1px solid #4b4d53; border-radius: 4px; color: #e3e3df; }
+    .genres { margin: 10px 0 0; color: #d3d4d7; font-size: 13px; }
+    .summary { display: -webkit-box; overflow: hidden; margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    .more-link { display: inline-block; margin-top: 10px; color: var(--accent); font-size: 12px; font-weight: 700; text-decoration: none; }
+    .more-link:hover { text-decoration: underline; }
+
+    .history { padding-left: 24px; border-left: 1px solid #292c33; }
+    .history-title { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 17px; }
+    .history-title h2 { font-size: 17px; }
+    .history-title span { color: var(--muted); font-size: 11px; }
+    .history-list { display: grid; gap: 8px; }
+    .history-item {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid #2c3037;
+      border-radius: 7px;
+      background: #191c22;
+      color: #f1f1ee;
+      text-align: left;
+      cursor: pointer;
+    }
+    .history-item:hover { border-color: #80702f; background: #202127; }
+    .history-item strong { display: block; overflow: hidden; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+    .history-item small { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+    .history-empty { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    footer { padding: 18px 0 26px; border-top: 1px solid #292c33; color: #858991; font-size: 12px; }
+    footer a { color: #bfc1c6; }
+
+    @media (max-width: 760px) {
+      .hero { padding-top: 58px; }
+      .content-grid { grid-template-columns: 1fr; gap: 34px; }
+      .history { padding: 25px 0 0; border-top: 1px solid #292c33; border-left: 0; }
+      .history-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 480px) {
+      main, .topbar-inner { width: min(100% - 28px, 1120px); }
+      .topbar-note { font-size: 11px; }
+      .hero { padding-top: 46px; }
+      h1 { letter-spacing: -2px; }
+      .search-form { gap: 5px; }
+      .search-form button { padding: 0 15px; }
+      .result-card { grid-template-columns: 80px minmax(0, 1fr); gap: 12px; }
+      .poster { width: 80px; }
+      .result-info h3 { font-size: 16px; }
+      .summary { -webkit-line-clamp: 2; }
+      .history-list { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-mark" aria-hidden="true">FF</div>
+      <div class="brand-name">FRAME<span>FINDER</span></div>
+      <div class="topbar-note">Powered by TVMaze</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="eyebrow">The next great watch starts here</div>
+      <h1 id="page-title">Find your next<br>great <span>watch.</span></h1>
+      <p class="intro">Search films and series together. Find a title, explore the details, and follow the TVMaze link.</p>
+      <form class="search-form" id="search-form">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <label class="sr-only" for="title">Title to search</label>
+        <input id="title" name="title" type="search" placeholder="Search any title..." autocomplete="off" required>
+        <button id="search-button" type="submit">Search</button>
+      </form>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <div class="content-grid">
+      <section aria-labelledby="results-heading">
+        <div class="section-heading">
+          <h2 id="results-heading">Discover</h2>
+          <span class="result-count" id="result-count"></span>
+        </div>
+        <div class="result-grid" id="results">
+          <div class="empty-state">Search for a title to see matching films and series.</div>
+        </div>
+      </section>
+
+      <aside class="history" aria-labelledby="history-heading">
+        <div class="history-title">
+          <h2 id="history-heading">Recent searches</h2>
+          <span>THIS DEVICE</span>
+        </div>
+        <div class="history-list" id="history">
+          <p class="history-empty">Your recent searches will appear here.</p>
+        </div>
+      </aside>
+    </div>
+
+    <footer>
+      Title information and images provided by <a href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVMaze</a>.
+      Search history is saved locally in this project.
+    </footer>
+  </main>
+
+  <script>
+    const form = document.querySelector("#search-form");
+    const titleInput = document.querySelector("#title");
+    const searchButton = document.querySelector("#search-button");
+    const statusMessage = document.querySelector("#status");
+    const resultsContainer = document.querySelector("#results");
+    const resultCount = document.querySelector("#result-count");
+    const historyContainer = document.querySelector("#history");
+
+    function setStatus(message, isError = false) {
+      statusMessage.textContent = message;
+      statusMessage.classList.toggle("error", isError);
+    }
+
+    function showEmptyResults(message) {
+      resultsContainer.replaceChildren();
+      const emptyState = document.createElement("div");
+      emptyState.className = "empty-state";
+      emptyState.textContent = message;
+      resultsContainer.append(emptyState);
+      resultCount.textContent = "";
+    }
+
+    function plainText(html) {
+      return new DOMParser().parseFromString(html || "", "text/html").body.textContent.trim();
+    }
+
+    function createResultCard(show) {
+      const card = document.createElement("article");
+      card.className = "result-card";
+      const poster = document.createElement("div");
+      poster.className = "poster";
+      if (show.image) {
+        const image = document.createElement("img");
+        image.src = show.image;
+        image.alt = `Poster for ${show.name}`;
+        image.loading = "lazy";
+        image.onerror = () => {
+          poster.replaceChildren();
+          const fallback = document.createElement("span");
+          fallback.className = "poster-fallback";
+          fallback.textContent = "No poster";
+          poster.append(fallback);
+        };
+        poster.append(image);
+      } else {
+        const fallback = document.createElement("span");
+        fallback.className = "poster-fallback";
+        fallback.textContent = "No poster";
+        poster.append(fallback);
+      }
+
+      const details = document.createElement("div");
+      details.className = "result-info";
+      const name = document.createElement("h3");
+      name.textContent = show.name || "Untitled";
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const year = show.premiered ? show.premiered.slice(0, 4) : "Year unknown";
+      const yearLabel = document.createElement("span");
+      yearLabel.textContent = year;
+      const type = document.createElement("span");
+      type.className = "type-pill";
+      type.textContent = show.type || "TVMaze title";
+      meta.append(yearLabel, type);
+
+      const genres = document.createElement("p");
+      genres.className = "genres";
+      genres.textContent = show.genres?.length ? show.genres.join(" · ") : "Genres unavailable";
+      details.append(name, meta, genres);
+      const summaryText = plainText(show.summary);
+      if (summaryText) {
+        const summary = document.createElement("p");
+        summary.className = "summary";
+        summary.textContent = summaryText;
+        details.append(summary);
+      }
+      if (show.url) {
+        const link = document.createElement("a");
+        link.className = "more-link";
+        link.href = show.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "View on TVMaze ↗";
+        details.append(link);
+      }
+      card.append(poster, details);
+      return card;
+    }
+
+    function renderResults(title, results) {
+      resultsContainer.replaceChildren();
+      resultCount.textContent = `${results.length} ${results.length === 1 ? "match" : "matches"}`;
+      if (!results.length) {
+        showEmptyResults(`No matches found for “${title}”. Try another title.`);
+        return;
+      }
+      results.forEach((show) => resultsContainer.append(createResultCard(show)));
+    }
+
+    function renderHistory(entries) {
+      historyContainer.replaceChildren();
+      const recentEntries = entries.slice(-6).reverse();
+      if (!recentEntries.length) {
+        const empty = document.createElement("p");
+        empty.className = "history-empty";
+        empty.textContent = "Your recent searches will appear here.";
+        historyContainer.append(empty);
+        return;
+      }
+      recentEntries.forEach((entry) => {
+        const button = document.createElement("button");
+        button.className = "history-item";
+        button.type = "button";
+        button.dataset.title = entry.title;
+        const title = document.createElement("strong");
+        title.textContent = entry.title;
+        const date = document.createElement("small");
+        date.textContent = new Date(entry.searched_at).toLocaleString();
+        button.append(title, date);
+        historyContainer.append(button);
+      });
+    }
+
+    async function loadHistory() {
+      try {
+        const response = await fetch("/api/history");
+        const history = await response.json();
+        if (!response.ok) throw new Error(history.error || "Could not load search history.");
+        renderHistory(history);
+      } catch (error) {
+        historyContainer.textContent = error.message;
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const title = titleInput.value.trim();
+      if (!title) return;
+
+      searchButton.disabled = true;
+      searchButton.textContent = "Searching…";
+      setStatus("Searching TVMaze…");
+      resultCount.textContent = "";
+      resultsContainer.setAttribute("aria-busy", "true");
+      try {
+        const response = await fetch("/api/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Search failed.");
+        renderResults(data.title, data.results);
+        setStatus(`Showing TVMaze matches for “${data.title}”.`);
+        await loadHistory();
+      } catch (error) {
+        showEmptyResults("We couldn't complete that search.");
+        setStatus(error.message, true);
+      } finally {
+        searchButton.disabled = false;
+        searchButton.textContent = "Search";
+        resultsContainer.setAttribute("aria-busy", "false");
+      }
+    });
+
+    historyContainer.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-title]");
+      if (!button) return;
+      titleInput.value = button.dataset.title;
+      form.requestSubmit();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    loadHistory();
+  </script>
+</body>
+</html>
