@@ -8,9 +8,8 @@ from urllib.error import URLError
 from urllib.parse import parse_qs, urlsplit
 
 from market_data import get_market_snapshot, get_stock, search_stocks
+from settings import SETTINGS
 
-HOST = "127.0.0.1"
-PORT = 8765
 APP_DIR = Path(__file__).resolve().parent
 
 
@@ -21,6 +20,16 @@ class StocksHandler(BaseHTTPRequestHandler):
         request = urlsplit(self.path)
         if request.path == "/":
             self._send_app()
+        elif request.path == "/api/config":
+            self._send_json(
+                200,
+                {
+                    "defaultExchange": SETTINGS.default_exchange,
+                    "refreshIntervalSeconds": SETTINGS.refresh_interval_seconds,
+                    "chartRange": SETTINGS.chart_range,
+                    "chartInterval": SETTINGS.chart_interval,
+                },
+            )
         elif request.path == "/api/market":
             exchange = parse_qs(request.query).get("exchange", ["LSE"])[0]
             self._run_api(lambda: get_market_snapshot(exchange))
@@ -69,8 +78,8 @@ class StocksHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     """Start the dashboard on the local machine."""
-    with ThreadingHTTPServer((HOST, PORT), StocksHandler) as server:
-        print(f"Stocks dashboard is running at http://{HOST}:{PORT}")
+    with ThreadingHTTPServer((SETTINGS.host, SETTINGS.port), StocksHandler) as server:
+        print(f"Stocks dashboard is running at http://{SETTINGS.host}:{SETTINGS.port}")
         try:
             server.serve_forever()
         except KeyboardInterrupt:

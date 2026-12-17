@@ -68,7 +68,7 @@
     td { padding: 11px 16px; border-bottom: 1px solid #252d2a; font-size: 12px; }
     tbody tr:last-child td { border-bottom: 0; }
     .ticker { font-weight: 750; }
-    .company { max-width: 185px; overflow: hidden; color: #a9b5ae; text-overflow: ellipsis; white-space: nowrap; }
+    .company { min-width: 115px; max-width: 230px; color: #a9b5ae; overflow-wrap: anywhere; }
     .numeric { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .search-panel { margin-top: 17px; padding: 21px; }
     .search-top { display: flex; justify-content: space-between; gap: 20px; }
@@ -94,6 +94,18 @@
     .stock-detail { margin-top: 12px; padding: 15px; border: 1px solid #39483e; border-radius: 10px; background: #18211c; }
     .detail-line { display: flex; justify-content: space-between; gap: 14px; }
     .detail-price { font-size: 22px; font-weight: 700; }
+    .stock-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 14px; }
+    .stock-metric { padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: #141a17; }
+    .stock-metric-label { display: block; color: var(--muted); font-size: 10px; }
+    .stock-metric-value { display: block; margin-top: 4px; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .news-panel { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #141a17; }
+    .news-title { margin: 0 0 9px; font-size: 13px; }
+    .news-list { display: grid; gap: 9px; }
+    .news-item { padding-top: 9px; border-top: 1px solid var(--line); }
+    .news-item:first-child { padding-top: 0; border-top: 0; }
+    .news-link { color: var(--text); font-size: 12px; font-weight: 600; text-decoration: none; }
+    .news-link:hover { color: var(--lime); text-decoration: underline; }
+    .news-meta { margin-top: 3px; color: var(--muted); font-size: 10px; }
     .error { margin: 10px 16px 14px; color: #ffaaa5; font-size: 12px; }
     .empty { padding: 18px 16px; color: var(--muted); font-size: 12px; }
     .footer { margin-top: 23px; color: #7d8a82; font-size: 11px; text-align: center; }
@@ -109,8 +121,8 @@
       .section-heading { align-items: flex-start; flex-direction: column; gap: 3px; }
       .search-controls { grid-template-columns: 1fr; }
       .search-controls select, .search-button { width: 100%; }
-      .company { max-width: 120px; }
       th, td { padding-right: 11px; padding-left: 11px; }
+      .stock-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -131,14 +143,6 @@
       <div class="eyebrow">Market overview</div>
       <h1>Follow the market.</h1>
       <p class="intro">A live snapshot of major global indices and the stocks moving most today. Search a ticker or company to see its latest price against an index benchmark.</p>
-    </section>
-
-    <section aria-labelledby="indices-title">
-      <div class="section-heading">
-        <h2 id="indices-title">Major indices</h2>
-        <span class="section-note">Daily move vs. previous close</span>
-      </div>
-      <div class="index-grid" id="indices"><div class="empty">Loading index quotes…</div></div>
     </section>
 
     <section aria-label="Biggest stock movers">
@@ -176,6 +180,15 @@
       </form>
       <div class="search-results" id="search-results" aria-live="polite"></div>
     </section>
+
+    <section aria-labelledby="indices-title">
+      <div class="section-heading">
+        <h2 id="indices-title">Major indices</h2>
+        <span class="section-note">Daily move vs. previous close</span>
+      </div>
+      <div class="index-grid" id="indices"><div class="empty">Loading index quotes…</div></div>
+    </section>
+
     <p class="footer">Data by Yahoo Finance. Quotes may be delayed. For information only, not investment advice.</p>
   </main>
   <script>
@@ -183,6 +196,8 @@
     let indexData = [];
     let activeStock = null;
     let activeExchange = "LSE";
+    let chartRange = "1d";
+    let chartInterval = "5m";
 
     function number(value, digits = 2) {
       if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
@@ -207,6 +222,27 @@
       const element = document.getElementById(id);
       element.hidden = !message;
       element.textContent = message || "";
+    }
+
+    // The local config endpoint keeps the browser controls in sync with config.ini.
+    async function loadAppConfig() {
+      const response = await fetch("/api/config");
+      const config = await response.json();
+      if (!response.ok) throw new Error(config.error || "Could not load app configuration.");
+      if (!["LSE", "US"].includes(config.defaultExchange)) {
+        throw new Error("The configured default exchange is invalid.");
+      }
+      const refreshSeconds = Number(config.refreshIntervalSeconds);
+      if (!Number.isFinite(refreshSeconds) || refreshSeconds < 10) {
+        throw new Error("The configured refresh interval is invalid.");
+      }
+      activeExchange = config.defaultExchange;
+      chartRange = config.chartRange || chartRange;
+      chartInterval = config.chartInterval || chartInterval;
+      document.querySelectorAll(".exchange-choice").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.exchange === activeExchange));
+      });
+      return refreshSeconds;
     }
 
     function renderIndices(items, errors) {
@@ -332,7 +368,23 @@
       const heading = document.createElement("div");
       heading.className = "chart-heading";
       const label = document.createElement("span");
-      label.textContent = "Last trading day · 5-minute intervals";
+      const periodLabels = {
+        "1d": "Last trading day",
+        "5d": "Last 5 trading days",
+        "1mo": "Last month",
+        "3mo": "Last 3 months",
+        "6mo": "Last 6 months",
+        "1y": "Last year",
+        "2y": "Last 2 years",
+        "5y": "Last 5 years",
+        "10y": "Last 10 years",
+        ytd: "Year to date",
+        max: "Maximum history",
+      };
+      const intervalLabel = chartInterval.endsWith("m")
+        ? `${chartInterval.slice(0, -1)}-minute`
+        : chartInterval === "1d" ? "daily" : chartInterval;
+      label.textContent = `${periodLabels[chartRange] || chartRange} · ${intervalLabel} intervals`;
       const price = document.createElement("span");
       price.textContent = points.length ? money(points[points.length - 1].price, stock.currency) : "Intraday chart unavailable";
       heading.append(label, price);
@@ -416,7 +468,10 @@
         tick.setAttribute("y", height - 8);
         tick.setAttribute("class", "chart-label");
         tick.setAttribute("text-anchor", index === 0 ? "start" : index === points.length - 1 ? "end" : "middle");
-        tick.textContent = new Date(Number(points[index].timestamp) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const tickDate = new Date(Number(points[index].timestamp) * 1000);
+        tick.textContent = ["1d", "5d"].includes(chartRange)
+          ? tickDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          : tickDate.toLocaleDateString([], { month: "short", day: "numeric" });
         svg.append(tick);
       }
       panel.append(svg);
@@ -473,7 +528,84 @@
         ? `${benchmark.name}: ${changeText(benchmark.changePercent)}`
         : "Index benchmark unavailable";
       details.append(stockMove, compare);
-      panel.append(top, details, renderPriceChart(stock));
+
+      // Display the 52-week range alongside today's range so key context is visible
+      // without needing a separate fundamentals page.
+      const metrics = document.createElement("div");
+      metrics.className = "stock-metrics";
+      for (const [labelText, value] of [
+        ["52-week high", money(stock.fiftyTwoWeekHigh, stock.currency)],
+        ["52-week low", money(stock.fiftyTwoWeekLow, stock.currency)],
+        ["Today's high", money(stock.dayHigh, stock.currency)],
+        ["Today's low", money(stock.dayLow, stock.currency)],
+      ]) {
+        const metric = document.createElement("div");
+        metric.className = "stock-metric";
+        const label = document.createElement("span");
+        label.className = "stock-metric-label";
+        label.textContent = labelText;
+        const metricValue = document.createElement("span");
+        metricValue.className = "stock-metric-value";
+        metricValue.textContent = value;
+        metric.append(label, metricValue);
+        metrics.append(metric);
+      }
+
+      // News links are external; only render normal web links and always open them
+      // in an isolated tab rather than trusting feed-provided markup.
+      const newsPanel = document.createElement("section");
+      newsPanel.className = "news-panel";
+      const newsTitle = document.createElement("h3");
+      newsTitle.className = "news-title";
+      newsTitle.textContent = "Latest news";
+      const newsList = document.createElement("div");
+      newsList.className = "news-list";
+      if (stock.newsError) {
+        const error = document.createElement("p");
+        error.className = "error";
+        error.textContent = `News is temporarily unavailable: ${stock.newsError}`;
+        newsList.append(error);
+      } else if (!stock.news || !stock.news.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "No recent headlines found for this share.";
+        newsList.append(empty);
+      } else {
+        for (const article of stock.news) {
+          const item = document.createElement("article");
+          item.className = "news-item";
+          const link = document.createElement("a");
+          let safeUrl;
+          try {
+            safeUrl = new URL(article.link);
+          } catch {
+            continue;
+          }
+          if (!["http:", "https:"].includes(safeUrl.protocol)) continue;
+          link.className = "news-link";
+          link.href = safeUrl.href;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = article.title;
+          const meta = document.createElement("div");
+          meta.className = "news-meta";
+          const published = article.publishedAt ? new Date(article.publishedAt) : null;
+          const dateText = published && !Number.isNaN(published.getTime())
+            ? published.toLocaleString()
+            : article.publishedAt || "";
+          meta.textContent = [article.publisher, dateText].filter(Boolean).join(" · ");
+          item.append(link, meta);
+          newsList.append(item);
+        }
+        if (!newsList.childElementCount) {
+          const empty = document.createElement("p");
+          empty.className = "empty";
+          empty.textContent = "No displayable headlines found for this share.";
+          newsList.append(empty);
+        }
+      }
+      newsPanel.append(newsTitle, newsList);
+      panel.append(top, details, metrics, renderPriceChart(stock), newsPanel);
       root.append(panel);
     }
 
@@ -539,8 +671,19 @@
       });
     });
     $("#refresh").addEventListener("click", loadMarket);
-    loadMarket();
-    window.setInterval(loadMarket, 60000);
+
+    // Apply the configured default exchange before the first market request, then
+    // keep the refresh cadence controlled by config.ini rather than a UI constant.
+    loadAppConfig()
+      .then(async (refreshSeconds) => {
+        await loadMarket();
+        window.setInterval(loadMarket, refreshSeconds * 1000);
+      })
+      .catch((error) => {
+        $("#updated").textContent = "Configuration unavailable";
+        setError("gainers-error", error.message);
+        setError("losers-error", error.message);
+      });
   </script>
 </body>
 </html>

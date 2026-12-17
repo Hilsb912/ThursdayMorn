@@ -19,6 +19,7 @@ class MarketDataTests(unittest.TestCase):
             {
                 "symbol": "ABC",
                 "shortName": "Example Corp",
+                "longName": "Example Corporation Limited",
                 "regularMarketPrice": 12.5,
                 "regularMarketChangePercent": -3.2,
                 "currency": "USD",
@@ -26,7 +27,7 @@ class MarketDataTests(unittest.TestCase):
             }
         )
         self.assertEqual(result["symbol"], "ABC")
-        self.assertEqual(result["name"], "Example Corp")
+        self.assertEqual(result["name"], "Example Corporation Limited")
         self.assertEqual(result["price"], 12.5)
         self.assertEqual(result["changePercent"], -3.2)
 
@@ -43,6 +44,8 @@ class MarketDataTests(unittest.TestCase):
                                 "chartPreviousClose": 100,
                                 "currency": "USD",
                                 "exchangeName": "Test Exchange",
+                                "fiftyTwoWeekHigh": 120,
+                                "fiftyTwoWeekLow": 80,
                             }
                         }
                     ]
@@ -53,6 +56,8 @@ class MarketDataTests(unittest.TestCase):
         self.assertEqual(result["change"], 5)
         self.assertEqual(result["changePercent"], 5)
         self.assertEqual(result["name"], "Test index")
+        self.assertEqual(result["fiftyTwoWeekHigh"], 120)
+        self.assertEqual(result["fiftyTwoWeekLow"], 80)
 
     def test_normalize_index_includes_chart_series(self) -> None:
         result = normalize_index(
@@ -105,6 +110,51 @@ class MarketDataTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 get_stock("ABC/../../invalid")
         fetch.assert_not_called()
+
+    def test_selected_stock_includes_52_week_range_and_news(self) -> None:
+        chart_payload = {
+            "chart": {
+                "result": [
+                    {
+                        "meta": {
+                            "symbol": "HSBA.L",
+                            "longName": "HSBC Holdings plc",
+                            "regularMarketPrice": 100,
+                            "chartPreviousClose": 98,
+                            "currency": "GBp",
+                            "fiftyTwoWeekHigh": 120,
+                            "fiftyTwoWeekLow": 80,
+                            "regularMarketDayHigh": 102,
+                            "regularMarketDayLow": 97,
+                        },
+                        "timestamp": [100, 200],
+                        "indicators": {"quote": [{"close": [99, 100]}]},
+                    }
+                ]
+            }
+        }
+        rss_feed = """<?xml version="1.0"?>
+            <rss><channel>
+              <item>
+                <title>HSBC shares update</title>
+                <link>https://finance.yahoo.com/news/hsbc-update</link>
+                <pubDate>Thu, 17 Dec 2026 10:00:00 GMT</pubDate>
+                <source>Example News</source>
+              </item>
+            </channel></rss>"""
+        with patch("market_data.fetch_json", return_value=chart_payload), patch(
+            "market_data.fetch_text", return_value=rss_feed
+        ):
+            result = get_stock("HSBA.L")
+
+        self.assertEqual(result["name"], "HSBC Holdings plc")
+        self.assertEqual(result["fiftyTwoWeekHigh"], 120)
+        self.assertEqual(result["fiftyTwoWeekLow"], 80)
+        self.assertEqual(result["dayHigh"], 102)
+        self.assertEqual(result["dayLow"], 97)
+        self.assertEqual(result["news"][0]["title"], "HSBC shares update")
+        self.assertEqual(result["news"][0]["publisher"], "Example News")
+        self.assertIsNone(result["newsError"])
 
 
 if __name__ == "__main__":

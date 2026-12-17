@@ -3,22 +3,17 @@
 import json
 import re
 from datetime import datetime, timezone
-from urllib.parse import quote, urlencode
-from urllib.request import Request, urlopen
 from typing import Any
 from urllib.error import HTTPError
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
+from xml.etree import ElementTree
+
+from settings import SETTINGS
 
 BASE_URL = "https://query1.finance.yahoo.com"
 USER_AGENT = "ThursdayMorn-Stocks/1.0"
-INDEXES = (
-    ("S&P 500", "^GSPC"),
-    ("Dow Jones", "^DJI"),
-    ("Nasdaq Composite", "^IXIC"),
-    ("Russell 2000", "^RUT"),
-    ("FTSE 100", "^FTSE"),
-    ("DAX", "^GDAXI"),
-    ("Nikkei 225", "^N225"),
-)
+INDEXES = SETTINGS.indexes
 SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9.^=-]{1,32}$")
 LSE_FTSE_100_SYMBOLS = (
     "III.L", "ABDN.L", "ADM.L", "AAF.L", "ALW.L", "AAL.L", "ANTO.L", "ABF.L",
@@ -35,16 +30,125 @@ LSE_FTSE_100_SYMBOLS = (
     "SSE.L", "STAN.L", "SDLF.L", "STJ.L", "TSCO.L", "BBOX.L", "ULVR.L", "UU.L",
     "VOD.L", "WEIR.L", "WTB.L", "WPP.L",
 )
+LSE_COMPANY_NAMES = {
+    "III.L": "3i Group plc",
+    "ABDN.L": "abrdn plc",
+    "ADM.L": "Admiral Group plc",
+    "AAF.L": "Airtel Africa plc",
+    "ALW.L": "Alliance Witan plc",
+    "AAL.L": "Anglo American plc",
+    "ANTO.L": "Antofagasta plc",
+    "ABF.L": "Associated British Foods plc",
+    "AZN.L": "AstraZeneca plc",
+    "AUTO.L": "Auto Trader Group plc",
+    "AV.L": "Aviva plc",
+    "BAB.L": "Babcock International Group plc",
+    "BA.L": "BAE Systems plc",
+    "BBY.L": "Balfour Beatty plc",
+    "BARC.L": "Barclays plc",
+    "BTRW.L": "Barratt Redrow plc",
+    "BP.L": "BP p.l.c.",
+    "BATS.L": "British American Tobacco p.l.c.",
+    "BLND.L": "British Land Company plc",
+    "BT-A.L": "BT Group plc",
+    "BNZL.L": "Bunzl plc",
+    "BRBY.L": "Burberry Group plc",
+    "CNA.L": "Centrica plc",
+    "CCEP.L": "Coca-Cola Europacific Partners plc",
+    "CCH.L": "Coca-Cola HBC AG",
+    "CPG.L": "Compass Group plc",
+    "CCC.L": "Computacenter plc",
+    "CTEC.L": "ConvaTec Group plc",
+    "CRDA.L": "Croda International plc",
+    "DCC.L": "DCC plc",
+    "DGE.L": "Diageo plc",
+    "DPLM.L": "Diploma plc",
+    "EZJ.L": "easyJet plc",
+    "EDV.L": "Endeavour Mining plc",
+    "EXPN.L": "Experian plc",
+    "FCIT.L": "F&C Investment Trust plc",
+    "FRES.L": "Fresnillo plc",
+    "GAW.L": "Games Workshop Group plc",
+    "GLEN.L": "Glencore plc",
+    "GSK.L": "GSK plc",
+    "HLN.L": "Haleon plc",
+    "HLMA.L": "Halma plc",
+    "HSX.L": "Hiscox Ltd",
+    "HWDN.L": "Howden Joinery Group plc",
+    "HSBA.L": "HSBC Holdings plc",
+    "ICG.L": "ICG plc",
+    "IGG.L": "IG Group Holdings plc",
+    "IHG.L": "InterContinental Hotels Group plc",
+    "IMI.L": "IMI plc",
+    "IMB.L": "Imperial Brands plc",
+    "INF.L": "Informa plc",
+    "IAG.L": "International Consolidated Airlines Group S.A.",
+    "ITRK.L": "Intertek Group plc",
+    "INVP.L": "Investec plc",
+    "ITH.L": "Ithaca Energy plc",
+    "JD.L": "JD Sports Fashion plc",
+    "BGEO.L": "Lion Finance Group PLC",
+    "KGF.L": "Kingfisher plc",
+    "LAND.L": "Land Securities Group plc",
+    "LGEN.L": "Legal & General Group plc",
+    "LLOY.L": "Lloyds Banking Group plc",
+    "LMP.L": "LondonMetric Property plc",
+    "LSEG.L": "London Stock Exchange Group plc",
+    "MNG.L": "M&G plc",
+    "MKS.L": "Marks and Spencer Group plc",
+    "MRO.L": "Melrose Industries plc",
+    "MTLN.L": "Metlen Energy & Metals S.A.",
+    "NG.L": "National Grid plc",
+    "NWG.L": "NatWest Group plc",
+    "NXT.L": "Next plc",
+    "PSON.L": "Pearson plc",
+    "PSH.L": "Pershing Square Holdings, Ltd.",
+    "PCT.L": "Polar Capital Technology Trust plc",
+    "PRU.L": "Prudential plc",
+    "RKT.L": "Reckitt Benckiser Group plc",
+    "REL.L": "RELX plc",
+    "RTO.L": "Rentokil Initial plc",
+    "RIO.L": "Rio Tinto plc",
+    "RR.L": "Rolls-Royce Holdings plc",
+    "SGE.L": "The Sage Group plc",
+    "SBRY.L": "J Sainsbury plc",
+    "SMT.L": "Scottish Mortgage Investment Trust plc",
+    "SGRO.L": "SEGRO plc",
+    "SVT.L": "Severn Trent plc",
+    "SHEL.L": "Shell plc",
+    "SMIN.L": "Smiths Group plc",
+    "SN.L": "Smith & Nephew plc",
+    "SPX.L": "Spirax Group plc",
+    "SSE.L": "SSE plc",
+    "STAN.L": "Standard Chartered plc",
+    "SDLF.L": "Standard Life plc",
+    "STJ.L": "St. James's Place plc",
+    "TSCO.L": "Tesco plc",
+    "BBOX.L": "Tritax Big Box REIT plc",
+    "ULVR.L": "Unilever plc",
+    "UU.L": "United Utilities Group plc",
+    "VOD.L": "Vodafone Group plc",
+    "WEIR.L": "The Weir Group plc",
+    "WTB.L": "Whitbread plc",
+    "WPP.L": "WPP plc",
+}
 
 
 def fetch_json(url: str) -> dict[str, Any]:
     """Fetch and decode a Yahoo Finance JSON response."""
     request = Request(url, headers={"User-Agent": USER_AGENT})
-    with urlopen(request, timeout=12) as response:
+    with urlopen(request, timeout=SETTINGS.request_timeout_seconds) as response:
         payload = json.load(response)
     if not isinstance(payload, dict):
         raise ValueError("Yahoo Finance returned an unexpected response.")
     return payload
+
+
+def fetch_text(url: str) -> str:
+    """Fetch a text response such as Yahoo Finance's RSS news feed."""
+    request = Request(url, headers={"User-Agent": USER_AGENT})
+    with urlopen(request, timeout=SETTINGS.request_timeout_seconds) as response:
+        return response.read().decode("utf-8")
 
 
 def _screener_quotes(payload: dict[str, Any]) -> list[dict[str, Any]]:
@@ -62,7 +166,7 @@ def normalize_screener_quote(quote_data: dict[str, Any]) -> dict[str, Any]:
     """Return the fields used by the market movers table."""
     return {
         "symbol": quote_data.get("symbol", ""),
-        "name": quote_data.get("shortName") or quote_data.get("longName") or "",
+        "name": quote_data.get("longName") or quote_data.get("shortName") or "",
         "price": quote_data.get("regularMarketPrice"),
         "changePercent": quote_data.get("regularMarketChangePercent"),
         "currency": quote_data.get("currency", "USD"),
@@ -73,7 +177,12 @@ def normalize_screener_quote(quote_data: dict[str, Any]) -> dict[str, Any]:
 def get_market_movers(screen_id: str) -> list[dict[str, Any]]:
     """Return the most active daily gainers or losers from Yahoo Finance."""
     query = urlencode(
-        {"formatted": "false", "scrIds": screen_id, "count": "10", "region": "US"}
+        {
+            "formatted": "false",
+            "scrIds": screen_id,
+            "count": str(SETTINGS.movers_per_side),
+            "region": SETTINGS.us_region,
+        }
     )
     payload = fetch_json(f"{BASE_URL}/v1/finance/screener/predefined/saved?{query}")
     return [normalize_screener_quote(item) for item in _screener_quotes(payload)]
@@ -114,6 +223,10 @@ def normalize_index(
         "changePercent": change_percent,
         "currency": meta.get("currency", ""),
         "exchange": meta.get("exchangeName", ""),
+        "fiftyTwoWeekHigh": meta.get("fiftyTwoWeekHigh"),
+        "fiftyTwoWeekLow": meta.get("fiftyTwoWeekLow"),
+        "dayHigh": meta.get("regularMarketDayHigh"),
+        "dayLow": meta.get("regularMarketDayLow"),
         "series": [
             {"timestamp": timestamp, "price": close}
             for timestamp, close in zip(timestamps, closes)
@@ -131,9 +244,37 @@ def get_index(name: str, symbol: str) -> dict[str, Any]:
     """Fetch one index's latest quote."""
     encoded_symbol = quote(symbol, safe="")
     payload = fetch_json(
-        f"{BASE_URL}/v8/finance/chart/{encoded_symbol}?{urlencode({'range': '1d', 'interval': '1m'})}"
+        f"{BASE_URL}/v8/finance/chart/{encoded_symbol}?{urlencode({'range': '1d', 'interval': SETTINGS.chart_interval})}"
     )
     return normalize_index(symbol, name, payload)
+
+
+def get_company_news(symbol: str) -> list[dict[str, str]]:
+    """Fetch and normalize recent ticker-specific headlines from Yahoo's RSS feed."""
+    news_url = "https://feeds.finance.yahoo.com/rss/2.0/headline?" + urlencode(
+        {
+            "s": symbol,
+            "region": SETTINGS.news_region,
+            "lang": SETTINGS.news_language,
+        }
+    )
+    root = ElementTree.fromstring(fetch_text(news_url))
+    articles = []
+    for item in root.findall(".//item")[: SETTINGS.article_count]:
+        title = item.findtext("title", "").strip()
+        link = item.findtext("link", "").strip()
+        if not title or not link:
+            continue
+        source = item.findtext("source", "").strip()
+        articles.append(
+            {
+                "title": title,
+                "link": link,
+                "publisher": source or "Yahoo Finance",
+                "publishedAt": item.findtext("pubDate", "").strip(),
+            }
+        )
+    return articles
 
 
 def _fetch_lse_spark(symbols: tuple[str, ...]) -> tuple[dict[str, Any], list[str]]:
@@ -141,7 +282,12 @@ def _fetch_lse_spark(symbols: tuple[str, ...]) -> tuple[dict[str, Any], list[str
     if not symbols:
         return {}, []
     query = urlencode(
-        {"symbols": ",".join(symbols), "range": "1d", "interval": "5m"}
+        {
+            "symbols": ",".join(symbols),
+            # Movers always compare today's trade against the previous close.
+            "range": "1d",
+            "interval": SETTINGS.chart_interval,
+        }
     )
     try:
         payload = fetch_json(f"{BASE_URL}/v8/finance/spark?{query}")
@@ -199,7 +345,7 @@ def get_lse_market_movers() -> dict[str, Any]:
         movers.append(
             {
                 "symbol": symbol,
-                "name": symbol.removesuffix(".L"),
+                "name": LSE_COMPANY_NAMES.get(symbol, symbol.removesuffix(".L")),
                 "price": price,
                 "changePercent": percent,
                 "currency": "GBp",
@@ -209,14 +355,15 @@ def get_lse_market_movers() -> dict[str, Any]:
     if not movers:
         raise ValueError("Yahoo Finance returned no usable LSE quotes.")
     movers.sort(key=lambda item: item["changePercent"])
+    mover_count = SETTINGS.movers_per_side
     return {
-        "gainers": list(reversed(movers[-10:])),
-        "losers": movers[:10],
+        "gainers": list(reversed(movers[-mover_count:])),
+        "losers": movers[:mover_count],
         "errors": errors,
     }
 
 
-def get_market_snapshot(exchange: str = "LSE") -> dict[str, Any]:
+def get_market_snapshot(exchange: str = SETTINGS.default_exchange) -> dict[str, Any]:
     """Fetch major indices and the day's biggest movers for the selected market."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -297,12 +444,29 @@ def search_stocks(query: str) -> list[dict[str, Any]]:
 
 
 def get_stock(symbol: str) -> dict[str, Any]:
-    """Fetch a single stock's latest quote."""
+    """Fetch a stock's quote, 52-week range, intraday series, and recent news."""
     symbol = symbol.strip().upper()
     if not SYMBOL_PATTERN.fullmatch(symbol):
         raise ValueError("Enter a valid stock ticker symbol.")
     encoded_symbol = quote(symbol, safe="")
     payload = fetch_json(
-        f"{BASE_URL}/v8/finance/chart/{encoded_symbol}?{urlencode({'range': '1d', 'interval': '5m'})}"
+        f"{BASE_URL}/v8/finance/chart/{encoded_symbol}?{urlencode({'range': '1d', 'interval': SETTINGS.chart_interval})}"
     )
-    return normalize_index(symbol, symbol, payload, include_series=True)
+    stock = normalize_index(symbol, symbol, payload, include_series=True)
+    chart = payload.get("chart", {})
+    chart_results = chart.get("result") if isinstance(chart, dict) else None
+    metadata = chart_results[0].get("meta", {}) if chart_results else {}
+    stock["name"] = metadata.get("longName") or metadata.get("shortName") or symbol
+
+    # RSS provides ticker-specific headlines even when Yahoo's search endpoint
+    # has no indexed news for exchange suffixes such as ".L".
+    try:
+        stock["news"] = get_company_news(symbol)
+    except (HTTPError, TimeoutError, OSError, UnicodeDecodeError, ElementTree.ParseError) as error:
+        # A news outage should not hide a successful price quote; expose its cause
+        # so the dashboard can tell the user why headlines are temporarily absent.
+        stock["news"] = []
+        stock["newsError"] = str(error)
+    else:
+        stock["newsError"] = None
+    return stock
